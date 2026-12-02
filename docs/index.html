@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEO CITY 2099 — Tesla Roadster Taxi (Édition Web 3D)</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- LIVE 3D SHOWROOM MAIN MENU -->
+  <div id="menu-overlay" class="overlay visible">
+    <aside class="showroom-dock glass">
+      <div class="brand-badge">ÉDITION WEBGL · 3 ÉTAGES PARTOUT</div>
+      <h1>NEO CITY 2099</h1>
+      <p class="subtitle">TESLA ROADSTER TAXI · PROPULSION SPACEX</p>
+
+      <div class="paint-section">
+        <span class="label">COULEUR SHOWROOM</span>
+        <div class="swatches" id="paint-swatches">
+          <button class="swatch active" data-color="#f3f5f8" title="Blanc Perle" style="background:#f3f5f8"></button>
+          <button class="swatch" data-color="#19d4ff" title="Cyan Néon" style="background:#19d4ff"></button>
+          <button class="swatch" data-color="#e32636" title="Rouge Crimson" style="background:#e32636"></button>
+          <button class="swatch" data-color="#ffb800" title="Or Solaire" style="background:#ffb800"></button>
+          <button class="swatch" data-color="#1b2230" title="Noir Obsidienne" style="background:#1b2230"></button>
+        </div>
+      </div>
+
+      <div class="menu-actions">
+        <button id="btn-play-career" class="btn primary">JOUER (CARRIÈRE 3 MIN)</button>
+        <button id="btn-play-free" class="btn secondary">EXPLORATION LIBRE</button>
+        <div class="menu-row">
+          <button id="btn-records" class="btn ghost">RECORDS (PR)</button>
+          <button id="btn-controls" class="btn ghost">CONTRÔLES</button>
+          <button id="btn-settings" class="btn ghost">PARAMÈTRES</button>
+        </div>
+      </div>
+
+      <div class="showroom-tip">
+        Faites glisser la souris autour du Roadster pour l'inspecter en 360°.<br />
+        <strong>Clavier (AZERTY/QWERTY) · Souris · Manette</strong>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL RECORDS (PR) -->
+  <div id="modal-records" class="modal hidden">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h2>RECORDS PERSONNELS (PR)</h2>
+        <button class="btn-close" data-close="modal-records">✕</button>
+      </div>
+      <div class="pr-grid">
+        <div class="pr-stat"><span class="pr-label">MEILLEUR SCORE</span><strong id="pr-score">0</strong></div>
+        <div class="pr-stat"><span class="pr-label">MEILLEURES COURSES</span><strong id="pr-deliveries">0</strong></div>
+        <div class="pr-stat"><span class="pr-label">MEILLEUR COMBO</span><strong id="pr-combo">x1</strong></div>
+        <div class="pr-stat"><span class="pr-label">VITESSE MAX</span><strong id="pr-speed">0 km/h</strong></div>
+        <div class="pr-stat wide"><span class="pr-label">DISTANCE TOTALE PARCOURUE</span><strong id="pr-distance">0.0 km</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CONTRÔLES -->
+  <div id="modal-controls" class="modal hidden">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h2>CONTRÔLES COMPLETS</h2>
+        <button class="btn-close" data-close="modal-controls">✕</button>
+      </div>
+      <div class="controls-list">
+        <div class="ctrl-row"><span>Accélérer / Reculer</span><strong>Z / S · W / S · Flèches · RT/LT</strong></div>
+        <div class="ctrl-row"><span>Tourner</span><strong>Q / D · A / D · Stick Gauche</strong></div>
+        <div class="ctrl-row"><span>Propulsion SpaceX Verticale</span><strong>ESPACE · Bouton A (Manette)</strong></div>
+        <div class="ctrl-row"><span>Barrel Roll 360° (Esquive)</span><strong>A / E · Q / E · LB / RB</strong></div>
+        <div class="ctrl-row"><span>Turbo Boost</span><strong>SHIFT · Bouton X</strong></div>
+        <div class="ctrl-row"><span>Changer Vue Caméra (4 modes)</span><strong>V · Bouton Y</strong></div>
+        <div class="ctrl-row"><span>Orbite Caméra 360° + Zoom</span><strong>Clic / Glisser Souris + Molette · Stick Droit</strong></div>
+        <div class="ctrl-row"><span>Menu Pause</span><strong>ÉCHAP · Start</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PARAMÈTRES -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h2>PARAMÈTRES</h2>
+        <button class="btn-close" data-close="modal-settings">✕</button>
+      </div>
+      <div class="settings-form">
+        <label>
+          <span>Volume Audio : <strong id="val-volume">75%</strong></span>
+          <input type="range" id="opt-volume" min="0" max="100" value="75" />
+        </label>
+        <label>
+          <span>Sensibilité Souris / Caméra : <strong id="val-sens">1.0x</strong></span>
+          <input type="range" id="opt-sens" min="40" max="200" value="100" />
+        </label>
+        <label class="inline-toggle">
+          <span>Qualité Graphique (Ombres &amp; Brouillard)</span>
+          <select id="opt-quality">
+            <option value="high">Élevée (60 FPS)</option>
+            <option value="ultra">Ultra (Ombres HD)</option>
+          </select>
+        </label>
+        <div class="settings-footer">
+          <button id="btn-reset-pr" class="btn danger">Réinitialiser les Records</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top-left glass">
+      <div class="hud-metric"><span>SCORE</span><strong id="hud-score">0</strong></div>
+      <div class="hud-metric"><span>COURSES</span><strong id="hud-courses">0</strong></div>
+      <div class="hud-metric"><span>COMBO</span><strong id="hud-combo" class="accent-gold">x1</strong></div>
+      <div class="hud-metric"><span>CHRONO</span><strong id="hud-timer">03:00</strong></div>
+    </div>
+
+    <div class="hud-top-center">
+      <div id="mission-card" class="mission-card glass">
+        <div id="mission-state" class="mission-state">CHERCHEZ UN PASSAGER (COLONNE JAUNE)</div>
+        <div id="mission-target" class="mission-target">4 clients attendent en ville</div>
+        <div id="mission-meta" class="mission-meta">Suivez la flèche 3D au-dessus du Roadster</div>
+      </div>
+      <div id="event-toast" class="event-toast hidden">BARREL ROLL! +150</div>
+    </div>
+
+    <div class="hud-top-right glass">
+      <canvas id="radar-canvas" width="168" height="168"></canvas>
+      <div class="radar-caption">RADAR NEO CITY</div>
+    </div>
+
+    <div class="hud-bottom-left glass">
+      <div id="floor-badge" class="floor-badge tier-0">ÉTAGE 0 — RUE</div>
+      <div id="cam-badge" class="cam-badge">V: DYNAMIQUE · Souris 360°</div>
+      <button id="btn-pause" class="mini-btn">PAUSE (ÉCHAP)</button>
+    </div>
+
+    <div class="hud-bottom-right glass">
+      <div class="speed-box">
+        <strong id="hud-speed">0</strong>
+        <span>KM/H</span>
+      </div>
+      <div class="bars-box">
+        <div class="bar-label">PROPULSION SPACEX [ESPACE]</div>
+        <div class="bar-track"><div id="bar-thrust" class="bar-fill cyan"></div></div>
+        <div class="bar-label">TURBO BOOST [SHIFT]</div>
+        <div class="bar-track"><div id="bar-turbo" class="bar-fill gold"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE / END-OF-RUN OVERLAY -->
+  <div id="pause-overlay" class="modal hidden">
+    <div class="modal-card glass center-card">
+      <h2 id="pause-title">PAUSE</h2>
+      <p id="pause-summary" class="pause-summary">NEO CITY 2099 — Tesla Roadster Taxi</p>
+      <div class="menu-actions">
+        <button id="btn-resume" class="btn primary">REPRENDRE</button>
+        <button id="btn-restart" class="btn secondary">REJOUER</button>
+        <button id="btn-to-menu" class="btn ghost">MENU SHOWROOM</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

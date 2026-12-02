@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d91518cc08ba8e341bd6910e87ee14e5, type: 3}
+  m_Name: CityMaterialsPalette
+  m_EditorClassIdentifier: Assembly-CSharp::NeonKouba.CityMaterialsPalette
+  taxiYellow: {fileID: 2100000, guid: 276dcefbed0a9da47bb95c090c8af4f9, type: 2}
+  taxiBlack: {fileID: 2100000, guid: 898522bddb398d34eb511c182aeebe99, type: 2}
+  taxiWhite: {fileID: 2100000, guid: 93f27cf62162b364cb332eafd83dc17b, type: 2}
+  glassDark: {fileID: 2100000, guid: abc9ac7f7b803a44c88fe9aab5c265cc, type: 2}
+  neonCyan: {fileID: 2100000, guid: bdf3e3e9196bc0448958e610fc939d94, type: 2}
+  neonYellow: {fileID: 2100000, guid: 7adb6b2d3411fa84a8486655efd90983, type: 2}
+  neonMagenta: {fileID: 2100000, guid: c48474c2c1c5f554c9411eecc039adaa, type: 2}
+  neonOrange: {fileID: 2100000, guid: e5bd161cc6642f9408e00582f40dfe64, type: 2}
+  neonRed: {fileID: 2100000, guid: 62e1fb6c920096045a7b1e488dceb2a1, type: 2}
+  cityWhite: {fileID: 2100000, guid: f46dcf4b6d1c6474b8ddef09da109f17, type: 2}
+  citySlate: {fileID: 2100000, guid: bb359ab5dbdb80c48b78b2fed58fffa8, type: 2}
+  cityAccentTeal: {fileID: 2100000, guid: 6211699f09465e744afd6c1fb7f8791a, type: 2}
+  cityAccentCoral: {fileID: 2100000, guid: e47d9011c31faba4c9c820ecbb75dd69, type: 2}
+  windowGlow: {fileID: 2100000, guid: 3ff7924254da4eb4c8797d788e0afca8, type: 2}
+  roadDark: {fileID: 2100000, guid: 52a3fcd19107f7348ab375011d832df3, type: 2}
+  neonGreen: {fileID: 2100000, guid: 504165ed7c4f7e142807757a80de26bf, type: 2}
+  rimSilver: {fileID: 2100000, guid: e8b7c09768a57314d88d09c883621f72, type: 2}
+  tireDark: {fileID: 2100000, guid: 5aef461167b261748a61ccc2605b9820, type: 2}
+  plumeWhite: {fileID: 2100000, guid: 8d80a8f257d3cd341974be9974c1e73f, type: 2}
+  roadStripeWhite: {fileID: 2100000, guid: 3e02764ead130394aa3c3bebfbc3275e, type: 2}
+  sidewalkLight: {fileID: 2100000, guid: 302487a11fac7bb4b9355b748b7c8bb6, type: 2}
+  grassGreen: {fileID: 2100000, guid: 1d6c5ae108acc6f4fb79a9c520003e79, type: 2}
+  waterCyan: {fileID: 2100000, guid: 8f1fe46b6890cc843b4fd5dcb179e08a, type: 2}
+  sandWarm: {fileID: 2100000, guid: 8b4c270f00cfb3441884dcaea7053985, type: 2}
+  foliageGreen: {fileID: 2100000, guid: a706a12ee27f60e43bbed4315d437ce8, type: 2}
+  trunkBrown: {fileID: 2100000, guid: e3b70280755d96940a40f6b27069d1c6, type: 2}
+  chromeSilver: {fileID: 2100000, guid: 4edaa64ab4722a44f90d72398b218762, type: 2}
