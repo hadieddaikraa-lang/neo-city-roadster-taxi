@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace NeonKouba
 {
@@ -8,7 +7,7 @@ namespace NeonKouba
     /// + 360° Barrel Roll / Dodge system across 3 vertical city floors.
     /// </summary>
     [RequireComponent(typeof(Rigidbody), typeof(BoxCollider))]
-    public sealed class FlyingTeslaController : MonoBehaviour
+    public sealed partial class FlyingTeslaController : MonoBehaviour
     {
         [Header("GTA Driving Physics")]
         public float maxDriveSpeed = 58f;
@@ -94,14 +93,12 @@ namespace NeonKouba
             _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             _rb.interpolation = RigidbodyInterpolation.Interpolate;
 
-            // Raise collider bottom to 0.50m above wheel contact so front bumper NEVER snags ramp lips
             var box = GetComponent<BoxCollider>();
             box.center = new Vector3(0f, 0.92f, 0f);
             box.size = new Vector3(2.05f, 0.85f, 4.30f);
 
             gameObject.layer = 2;
             _groundMask = ~(1 << 2);
-
             BoostEnergy = maxBoostEnergy;
             ThrusterFuel = maxThrusterFuel;
             _yawDeg = transform.eulerAngles.y;
@@ -123,24 +120,15 @@ namespace NeonKouba
 
             Vector3 v = _rb.linearVelocity;
             CurrentSpeedKmh = v.magnitude * 3.6f;
-            if (InputEnabled && CurrentSpeedKmh > 10f)
-                GameSettingsAndPR.RecordTopSpeed(CurrentSpeedKmh);
-
-            if (_audio != null)
-                _audio.UpdateEngineAudio(v.magnitude / turboDriveSpeed, IsBoosting || IsThrusting);
-
-            if (IsGrounded && v.magnitude > 2f)
-                _lastSafePos = transform.position;
+            if (InputEnabled && CurrentSpeedKmh > 10f) GameSettingsAndPR.RecordTopSpeed(CurrentSpeedKmh);
+            if (_audio != null) _audio.UpdateEngineAudio(v.magnitude / turboDriveSpeed, IsBoosting || IsThrusting);
+            if (IsGrounded && v.magnitude > 2f) _lastSafePos = transform.position;
         }
 
         private void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
-            if (_ringBoostTimer > 0f) _ringBoostTimer -= dt;
-            if (_impactLockTimer > 0f) _impactLockTimer -= dt;
-            if (_rollCooldownTimer > 0f) _rollCooldownTimer -= dt;
-            if (_barrelRollTimer > 0f) _barrelRollTimer = Mathf.Max(0f, _barrelRollTimer - dt);
-
+            TickTimers(dt);
             if (!InputEnabled)
             {
                 _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, dt * 5f);
@@ -149,100 +137,108 @@ namespace NeonKouba
                 return;
             }
 
+            UpdateBoostEnergy(dt);
+            Vector3 pos = _rb.position;
+            SampleGroundSurface(pos, out bool hasSurface, out float groundY, out float targetSlopePitch);
+            UpdateVerticalPhysics(dt, ref pos, hasSurface, groundY, targetSlopePitch);
+            UpdateHorizontalDriving(dt, ref pos);
+        }
+
+        private void TickTimers(float dt)
+        {
+            if (_ringBoostTimer > 0f) _ringBoostTimer -= dt;
+            if (_impactLockTimer > 0f) _impactLockTimer -= dt;
+            if (_rollCooldownTimer > 0f) _rollCooldownTimer -= dt;
+            if (_barrelRollTimer > 0f) _barrelRollTimer = Mathf.Max(0f, _barrelRollTimer - dt);
+        }
+
+        private void UpdateBoostEnergy(float dt)
+        {
             bool wantsBoost = (_boostHeld && BoostEnergy > 2f) || _ringBoostTimer > 0f;
             IsBoosting = wantsBoost && (_throttleIn >= -0.1f);
             if (_boostHeld && _ringBoostTimer <= 0f && IsBoosting)
                 BoostEnergy = Mathf.Max(0f, BoostEnergy - boostDrainPerSec * dt);
             else if (!_boostHeld)
                 BoostEnergy = Mathf.Min(maxBoostEnergy, BoostEnergy + boostRegenPerSec * dt);
+        }
 
-            // Dual front + rear axle raycasts so climbing ramps is silky smooth at all speeds
-            Vector3 pos = _rb.position;
+        private void SampleGroundSurface(Vector3 pos, out bool hasSurface, out float groundY, out float targetSlopePitch)
+        {
             Vector3 fwdFlat = new Vector3(transform.forward.x, 0f, transform.forward.z).normalized;
-            Vector3 frontOrigin = pos + fwdFlat * 1.55f + Vector3.up * 1.65f;
-            Vector3 rearOrigin  = pos - fwdFlat * 1.55f + Vector3.up * 1.65f;
-            Vector3 midOrigin   = pos + Vector3.up * 1.65f;
+            bool hitFront = Physics.Raycast(pos + fwdFlat * 1.55f + Vector3.up * 1.65f, Vector3.down, out RaycastHit fHit, 3.1f, _groundMask, QueryTriggerInteraction.Ignore);
+            bool hitRear  = Physics.Raycast(pos - fwdFlat * 1.55f + Vector3.up * 1.65f, Vector3.down, out RaycastHit rHit, 3.1f, _groundMask, QueryTriggerInteraction.Ignore);
+            bool hitMid   = Physics.Raycast(pos + Vector3.up * 1.65f, Vector3.down, out RaycastHit mHit, 3.1f, _groundMask, QueryTriggerInteraction.Ignore);
 
-            bool hitFront = Physics.Raycast(frontOrigin, Vector3.down, out RaycastHit fHit, 3.1f, _groundMask, QueryTriggerInteraction.Ignore);
-            bool hitRear  = Physics.Raycast(rearOrigin,  Vector3.down, out RaycastHit rHit, 3.1f, _groundMask, QueryTriggerInteraction.Ignore);
-            bool hitMid   = Physics.Raycast(midOrigin,   Vector3.down, out RaycastHit mHit, 3.1f, _groundMask, QueryTriggerInteraction.Ignore);
-
-            float groundY = 0f;
-            bool hasSurface = false;
-            float targetSlopePitch = 0f;
+            groundY = 0f;
+            targetSlopePitch = 0f;
+            hasSurface = hitFront || hitRear || hitMid;
+            if (!hasSurface) return;
 
             if (hitFront && hitRear)
             {
-                hasSurface = true;
                 groundY = (fHit.point.y + rHit.point.y) * 0.5f;
                 if (hitMid) groundY = Mathf.Max(groundY, mHit.point.y * 0.5f + groundY * 0.5f);
-                float dy = fHit.point.y - rHit.point.y;
-                targetSlopePitch = Mathf.Clamp(-Mathf.Atan2(dy, 3.1f) * Mathf.Rad2Deg, -32f, 32f);
+                targetSlopePitch = Mathf.Clamp(-Mathf.Atan2(fHit.point.y - rHit.point.y, 3.1f) * Mathf.Rad2Deg, -32f, 32f);
+                return;
             }
-            else if (hitFront || hitRear || hitMid)
-            {
-                hasSurface = true;
-                if (hitMid) groundY = mHit.point.y;
-                else if (hitFront) groundY = fHit.point.y;
-                else groundY = rHit.point.y;
-            }
+            groundY = hitMid ? mHit.point.y : (hitFront ? fHit.point.y : rHit.point.y);
+        }
 
-            // Vertical SpaceX Thruster Propulsion (burst only, gravity always active!)
+        private void UpdateVerticalPhysics(float dt, ref Vector3 pos, bool hasSurface, float groundY, float targetSlopePitch)
+        {
             IsThrusting = _thrustHeld && ThrusterFuel > 0.02f;
             if (IsThrusting)
             {
                 ThrusterFuel = Mathf.Max(0f, ThrusterFuel - dt);
-                if (_verticalVel < 7f && IsGrounded)
-                    _verticalVel = 10f;
-                _verticalVel += (thrusterUpAccel - roadGravity) * dt;
-                _verticalVel = Mathf.Min(_verticalVel, maxUpSpeed);
+                if (_verticalVel < 7f && IsGrounded) _verticalVel = 10f;
+                _verticalVel = Mathf.Min(_verticalVel + (thrusterUpAccel - roadGravity) * dt, maxUpSpeed);
                 IsGrounded = false;
                 _groundSlopePitch = Mathf.Lerp(_groundSlopePitch, 0f, 1f - Mathf.Exp(-6f * dt));
+                _wasGrounded = false;
+                return;
             }
+
+            float heightAboveSurface = pos.y - groundY;
+            bool nearSurface = hasSurface && heightAboveSurface <= 0.72f && heightAboveSurface >= -1.25f && _verticalVel <= 11f;
+            if (nearSurface)
+                SnapToSurface(dt, ref pos, groundY, targetSlopePitch);
             else
-            {
-                float heightAboveSurface = pos.y - groundY;
-                bool nearSurface = hasSurface && heightAboveSurface <= 0.72f && heightAboveSurface >= -1.25f && _verticalVel <= 11f;
+                ApplyAirborneGravity(dt, ref pos);
 
-                if (nearSurface)
-                {
-                    if (!_wasGrounded && _verticalVel < -14f && _cam != null)
-                        _cam.AddShake(Mathf.Clamp01(-_verticalVel / 45f) * 0.30f);
-
-                    IsGrounded = true;
-                    _groundSlopePitch = Mathf.Lerp(_groundSlopePitch, targetSlopePitch, 1f - Mathf.Exp(-14f * dt));
-
-                    // Match upward ramp slope velocity so launching off a stunt ramp sends the car flying naturally!
-                    float slopeUpVel = 0f;
-                    if (targetSlopePitch < -1f && _currentForwardSpeed > 2f)
-                        slopeUpVel = _currentForwardSpeed * Mathf.Sin(-targetSlopePitch * Mathf.Deg2Rad);
-
-                    _verticalVel = Mathf.Max(0f, slopeUpVel);
-                    pos.y = Mathf.Lerp(pos.y, groundY + 0.03f, 1f - Mathf.Exp(-28f * dt));
-                    _rb.position = pos;
-                }
-                else
-                {
-                    IsGrounded = false;
-                    _groundSlopePitch = Mathf.Lerp(_groundSlopePitch, 0f, 1f - Mathf.Exp(-4f * dt));
-                    float downAccel = roadGravity + (_diveHeld ? extraDownAccel : 0f);
-                    _verticalVel -= downAccel * dt;
-                    if (pos.y <= 0.04f && _verticalVel < 0f)
-                    {
-                        pos.y = 0.04f;
-                        _verticalVel = 0f;
-                        IsGrounded = true;
-                        _rb.position = pos;
-                    }
-                }
-            }
-
-            if (IsGrounded && !IsThrusting)
-                ThrusterFuel = Mathf.Min(maxThrusterFuel, ThrusterFuel + thrusterRechargePerSec * dt);
-
+            if (IsGrounded) ThrusterFuel = Mathf.Min(maxThrusterFuel, ThrusterFuel + thrusterRechargePerSec * dt);
             _wasGrounded = IsGrounded;
+        }
 
-            // Horizontal Steering & Acceleration
+        private void SnapToSurface(float dt, ref Vector3 pos, float groundY, float targetSlopePitch)
+        {
+            if (!_wasGrounded && _verticalVel < -14f && _cam != null)
+                _cam.AddShake(Mathf.Clamp01(-_verticalVel / 45f) * 0.30f);
+
+            IsGrounded = true;
+            _groundSlopePitch = Mathf.Lerp(_groundSlopePitch, targetSlopePitch, 1f - Mathf.Exp(-14f * dt));
+            float slopeUpVel = (targetSlopePitch < -1f && _currentForwardSpeed > 2f)
+                ? _currentForwardSpeed * Mathf.Sin(-targetSlopePitch * Mathf.Deg2Rad)
+                : 0f;
+            _verticalVel = Mathf.Max(0f, slopeUpVel);
+            pos.y = Mathf.Lerp(pos.y, groundY + 0.03f, 1f - Mathf.Exp(-28f * dt));
+            _rb.position = pos;
+        }
+
+        private void ApplyAirborneGravity(float dt, ref Vector3 pos)
+        {
+            IsGrounded = false;
+            _groundSlopePitch = Mathf.Lerp(_groundSlopePitch, 0f, 1f - Mathf.Exp(-4f * dt));
+            _verticalVel -= (roadGravity + (_diveHeld ? extraDownAccel : 0f)) * dt;
+            if (pos.y > 0.04f || _verticalVel >= 0f) return;
+
+            pos.y = 0.04f;
+            _verticalVel = 0f;
+            IsGrounded = true;
+            _rb.position = pos;
+        }
+
+        private void UpdateHorizontalDriving(float dt, ref Vector3 pos)
+        {
             Vector3 currentVel = _rb.linearVelocity;
             Vector3 horizVel = new Vector3(currentVel.x, 0f, currentVel.z);
             _currentForwardSpeed = Vector3.Dot(horizVel, transform.forward);
@@ -256,207 +252,28 @@ namespace NeonKouba
             float topFwd = IsBoosting ? turboDriveSpeed : maxDriveSpeed;
             if (_ringBoostTimer > 0f) topFwd = Mathf.Max(topFwd, turboDriveSpeed * 1.18f);
 
-            float targetSpeed = 0f;
-            if (_throttleIn > 0.05f)
-                targetSpeed = _throttleIn * topFwd;
-            else if (_throttleIn < -0.05f)
-                targetSpeed = _throttleIn * reverseSpeed;
+            float targetSpeed = _throttleIn > 0.05f ? _throttleIn * topFwd : (_throttleIn < -0.05f ? _throttleIn * reverseSpeed : 0f);
+            if (_ringBoostTimer > 0f && _throttleIn >= 0f) targetSpeed = Mathf.Max(targetSpeed, topFwd);
 
-            if (_ringBoostTimer > 0f && _throttleIn >= 0f)
-                targetSpeed = Mathf.Max(targetSpeed, topFwd);
-
-            float accelRate;
-            if (IsGrounded)
-                accelRate = (Mathf.Abs(targetSpeed) > Mathf.Abs(_currentForwardSpeed)) ? 3.5f : (_throttleIn < -0.05f ? 5.2f : 2.1f);
-            else
-                accelRate = (_throttleIn > 0.05f || IsBoosting) ? 1.8f : 0.40f;
-
+            float accelRate = IsGrounded
+                ? ((Mathf.Abs(targetSpeed) > Mathf.Abs(_currentForwardSpeed)) ? 3.5f : (_throttleIn < -0.05f ? 5.2f : 2.1f))
+                : ((_throttleIn > 0.05f || IsBoosting) ? 1.8f : 0.40f);
             if (_impactLockTimer > 0f) accelRate = 1.5f;
 
-            Vector3 desiredHoriz = transform.forward * targetSpeed;
             Vector3 nextHoriz = (IsGrounded || _throttleIn > 0.05f || IsBoosting || _ringBoostTimer > 0f)
-                ? Vector3.Lerp(horizVel, desiredHoriz, 1f - Mathf.Exp(-accelRate * dt))
+                ? Vector3.Lerp(horizVel, transform.forward * targetSpeed, 1f - Mathf.Exp(-accelRate * dt))
                 : Vector3.Lerp(horizVel, Vector3.zero, 1f - Mathf.Exp(-0.32f * dt));
 
-            if (pos.y > 105f && _verticalVel > 0f)
-                _verticalVel = 0f;
-
+            if (pos.y > 105f && _verticalVel > 0f) _verticalVel = 0f;
             Vector3 nextVel = new Vector3(nextHoriz.x, _verticalVel, nextHoriz.z);
             ApplyCityBounds(ref pos, ref nextVel);
             _rb.linearVelocity = nextVel;
         }
 
-        private void ApplyCityBounds(ref Vector3 pos, ref Vector3 nextVel)
+        private static void ApplyCityBounds(ref Vector3 pos, ref Vector3 nextVel)
         {
-            if (Mathf.Abs(pos.x) > 1160f)
-                nextVel.x = -Mathf.Sign(pos.x) * 28f;
-            if (Mathf.Abs(pos.z) > 1160f)
-                nextVel.z = -Mathf.Sign(pos.z) * 28f;
-        }
-
-        private void ReadInputs()
-        {
-            if (!InputEnabled)
-            {
-                _throttleIn = 0f;
-                _steerIn = 0f;
-                _thrustHeld = false;
-                _diveHeld = false;
-                _boostHeld = false;
-                return;
-            }
-
-            float fwd = 0f;
-            float steer = 0f;
-            bool thrust = false;
-            bool dive = false;
-            bool boost = false;
-            int rollRequested = 0;
-
-            var kb = Keyboard.current;
-            if (kb != null)
-            {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed)    { fwd += 1f; LastInputWasGamepad = false; }
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed)  { fwd -= 1f; LastInputWasGamepad = false; }
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) { steer += 1f; LastInputWasGamepad = false; }
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed)  { steer -= 1f; LastInputWasGamepad = false; }
-
-                if (kb.spaceKey.isPressed) { thrust = true; LastInputWasGamepad = false; }
-                if (kb.leftCtrlKey.isPressed || kb.cKey.isPressed) { dive = true; LastInputWasGamepad = false; }
-                if (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) { boost = true; LastInputWasGamepad = false; }
-
-                if (kb.qKey.wasPressedThisFrame) { rollRequested = -1; LastInputWasGamepad = false; }
-                if (kb.eKey.wasPressedThisFrame) { rollRequested =  1; LastInputWasGamepad = false; }
-
-                if (kb.rKey.wasPressedThisFrame)
-                    ResetToSafePosition();
-            }
-
-            var gp = Gamepad.current;
-            if (gp != null)
-            {
-                Vector2 stick = gp.leftStick.ReadValue();
-                if (Mathf.Abs(stick.x) > 0.14f) { steer = Mathf.Clamp(steer + stick.x, -1f, 1f); LastInputWasGamepad = true; }
-                if (Mathf.Abs(stick.y) > 0.14f) { fwd = Mathf.Clamp(fwd + stick.y, -1f, 1f); LastInputWasGamepad = true; }
-
-                float rt = gp.rightTrigger.ReadValue();
-                float lt = gp.leftTrigger.ReadValue();
-                if (rt > 0.12f) { fwd = Mathf.Max(fwd, rt); LastInputWasGamepad = true; }
-                if (lt > 0.12f) { fwd = Mathf.Min(fwd, -lt); LastInputWasGamepad = true; }
-
-                if (gp.buttonSouth.isPressed) { thrust = true; LastInputWasGamepad = true; }
-                if (gp.buttonEast.isPressed)  { dive = true; LastInputWasGamepad = true; }
-                if (gp.buttonWest.isPressed || gp.leftStickButton.isPressed) { boost = true; LastInputWasGamepad = true; }
-
-                if (gp.leftShoulder.wasPressedThisFrame)  { rollRequested = -1; LastInputWasGamepad = true; }
-                if (gp.rightShoulder.wasPressedThisFrame) { rollRequested =  1; LastInputWasGamepad = true; }
-            }
-
-            _throttleIn = Mathf.Clamp(fwd, -1f, 1f);
-            _steerIn = Mathf.Clamp(steer, -1f, 1f);
-            _thrustHeld = thrust;
-            _diveHeld = dive;
-            _boostHeld = boost;
-
-            if (rollRequested != 0 && _rollCooldownTimer <= 0f)
-                TriggerRoll(rollRequested);
-        }
-
-        private void TriggerRoll(int dir)
-        {
-            _rollCooldownTimer = rollCooldown;
-            if (_audio != null) _audio.PlayBarrelRoll();
-
-            if (!IsGrounded)
-            {
-                _barrelRollTimer = barrelRollDuration;
-                _barrelRollDir = -dir;
-                _rb.linearVelocity += transform.right * (dir * airRollDodgeSpeed);
-                GameSettingsAndPR.IncrementBarrelRolls();
-                if (_missions != null && _missions.ShiftActive)
-                    _missions.AwardBonusCredits(75);
-                if (_hud != null)
-                    _hud.ShowToast("BARREL ROLL ! +75 CR", new Color(0.95f, 0.45f, 1f));
-            }
-            else
-            {
-                _groundFlickAngle = -dir * 18f;
-                _rb.linearVelocity += transform.right * (dir * groundFlickDodgeSpeed);
-            }
-        }
-
-        private void UpdateVisuals(float dt)
-        {
-            if (visualModel != null)
-            {
-                float targetRoll = -_steerIn * (IsGrounded ? 5.5f : 14f) * Mathf.Clamp01(_rb.linearVelocity.magnitude / 28f);
-                _groundFlickAngle = Mathf.Lerp(_groundFlickAngle, 0f, 1f - Mathf.Exp(-12f * dt));
-                targetRoll += _groundFlickAngle;
-
-                float barrelAngle = 0f;
-                if (_barrelRollTimer > 0f)
-                {
-                    float t = 1f - (_barrelRollTimer / barrelRollDuration);
-                    float eased = t * t * (3f - 2f * t);
-                    barrelAngle = _barrelRollDir * 360f * eased;
-                }
-
-                float targetPitch = IsGrounded
-                    ? (_groundSlopePitch - _throttleIn * 2.0f)
-                    : Mathf.Clamp(-_verticalVel * 0.65f, -18f, 16f);
-                _visualRoll = Mathf.Lerp(_visualRoll, targetRoll, 1f - Mathf.Exp(-12f * dt));
-                _visualPitch = Mathf.Lerp(_visualPitch, targetPitch, 1f - Mathf.Exp(-12f * dt));
-
-                visualModel.localPosition = Vector3.zero;
-                visualModel.localRotation = Quaternion.Euler(_visualPitch, 0f, _visualRoll + barrelAngle);
-            }
-
-            if (wheels != null)
-            {
-                float fwdSpeed = Vector3.Dot(_rb.linearVelocity, transform.forward);
-                _wheelSpinAngle = (_wheelSpinAngle + fwdSpeed * 165f * dt) % 360f;
-                float frontSteer = IsGrounded ? _steerIn * 22f : _steerIn * 10f;
-                for (int i = 0; i < wheels.Length; i++)
-                {
-                    if (wheels[i] == null) continue;
-                    float ySteer = (i < 2) ? frontSteer : 0f;
-                    wheels[i].localRotation = Quaternion.Euler(_wheelSpinAngle, ySteer, 0f);
-                }
-            }
-
-            if (hoverJets != null)
-            {
-                Vector3 jetScale = Vector3.zero;
-                if (IsThrusting)
-                {
-                    float pulse = 0.95f + Mathf.Sin(Time.time * 48f) * 0.18f;
-                    jetScale = new Vector3(1.1f, pulse * 1.35f, 1.1f);
-                }
-                for (int i = 0; i < hoverJets.Length; i++)
-                {
-                    if (hoverJets[i] != null)
-                        hoverJets[i].localScale = jetScale;
-                }
-            }
-
-            if (boostFlames != null)
-            {
-                Vector3 flameScale = IsBoosting ? Vector3.one : Vector3.zero;
-                for (int i = 0; i < boostFlames.Length; i++)
-                {
-                    if (boostFlames[i] != null)
-                        boostFlames[i].localScale = flameScale;
-                }
-            }
-
-            if (wingTrails != null)
-            {
-                for (int i = 0; i < wingTrails.Length; i++)
-                {
-                    if (wingTrails[i] != null)
-                        wingTrails[i].emitting = IsBoosting || IsThrusting || IsBarrelRolling;
-                }
-            }
+            if (Mathf.Abs(pos.x) > 1160f) nextVel.x = -Mathf.Sign(pos.x) * 28f;
+            if (Mathf.Abs(pos.z) > 1160f) nextVel.z = -Mathf.Sign(pos.z) * 28f;
         }
 
         public void ApplyBoostRingImpulse(Vector3 forwardDir)
@@ -517,12 +334,7 @@ namespace NeonKouba
         {
             if (collision.contactCount == 0) return;
             Vector3 normal = collision.GetContact(0).normal;
-            // Ignore floors, roads, and ramp slopes cleanly
-            if (normal.y > 0.45f)
-            {
-                if (_verticalVel < 0f) _verticalVel = 0f;
-                return;
-            }
+            if (normal.y > 0.45f) { if (_verticalVel < 0f) _verticalVel = 0f; return; }
 
             float impactSpeed = collision.relativeVelocity.magnitude;
             if (impactSpeed < 14f) return;

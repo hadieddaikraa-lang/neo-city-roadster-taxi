@@ -111,6 +111,12 @@ html, body {
   transform: scale(1.1);
 }
 
+.swatch-pearl { background: #f3f5f8; }
+.swatch-cyan { background: #19d4ff; }
+.swatch-crimson { background: #e32636; }
+.swatch-gold { background: #ffb800; }
+.swatch-obsidian { background: #1b2230; }
+
 .swatch.active {
   border-color: #2be3ff;
   box-shadow: 0 0 0 3px rgba(43, 227, 255, 0.35);

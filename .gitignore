@@ -33,3 +33,12 @@ sysinfo.txt
 *.stackdump
 .DS_Store
 Thumbs.db
+
+# Compiled binaries & Python caches
+Assets/Plugins/NuGet/
+Assets/Plugins/NuGet.meta
+*.dll
+*.exe
+*.pyc
+__pycache__/
+

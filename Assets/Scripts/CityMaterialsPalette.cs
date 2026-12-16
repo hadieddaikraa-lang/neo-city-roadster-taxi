@@ -103,23 +103,22 @@ namespace NeonKouba
             if (root == null) return;
             var renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
+                ApplyToRenderer(renderers[i]);
+        }
+
+        private void ApplyToRenderer(Renderer r)
+        {
+            var mats = r.sharedMaterials;
+            bool changed = false;
+            for (int m = 0; m < mats.Length; m++)
             {
-                var r = renderers[i];
-                var mats = r.sharedMaterials;
-                bool changed = false;
-                for (int m = 0; m < mats.Length; m++)
-                {
-                    string matName = mats[m] != null ? mats[m].name : string.Empty;
-                    Material mapped = ResolveMaterialName(matName);
-                    if (mapped != null && mats[m] != mapped)
-                    {
-                        mats[m] = mapped;
-                        changed = true;
-                    }
-                }
-                if (changed)
-                    r.sharedMaterials = mats;
+                string matName = mats[m] != null ? mats[m].name : string.Empty;
+                Material mapped = ResolveMaterialName(matName);
+                if (mapped == null || mats[m] == mapped) continue;
+                mats[m] = mapped;
+                changed = true;
             }
+            if (changed) r.sharedMaterials = mats;
         }
 
 #if UNITY_EDITOR

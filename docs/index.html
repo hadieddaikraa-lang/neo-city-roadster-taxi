@@ -3,15 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net; base-uri 'self'; form-action 'self';" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>NEO CITY 2099 — Tesla Roadster Taxi (Édition Web 3D)</title>
   <link rel="stylesheet" href="./style.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-  </script>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -26,11 +21,11 @@
       <div class="paint-section">
         <span class="label">COULEUR SHOWROOM</span>
         <div class="swatches" id="paint-swatches">
-          <button class="swatch active" data-color="#f3f5f8" title="Blanc Perle" style="background:#f3f5f8"></button>
-          <button class="swatch" data-color="#19d4ff" title="Cyan Néon" style="background:#19d4ff"></button>
-          <button class="swatch" data-color="#e32636" title="Rouge Crimson" style="background:#e32636"></button>
-          <button class="swatch" data-color="#ffb800" title="Or Solaire" style="background:#ffb800"></button>
-          <button class="swatch" data-color="#1b2230" title="Noir Obsidienne" style="background:#1b2230"></button>
+          <button class="swatch swatch-pearl active" data-color="#f3f5f8" title="Blanc Perle"></button>
+          <button class="swatch swatch-cyan" data-color="#19d4ff" title="Cyan Néon"></button>
+          <button class="swatch swatch-crimson" data-color="#e32636" title="Rouge Crimson"></button>
+          <button class="swatch swatch-gold" data-color="#ffb800" title="Or Solaire"></button>
+          <button class="swatch swatch-obsidian" data-color="#1b2230" title="Noir Obsidienne"></button>
         </div>
       </div>
 
